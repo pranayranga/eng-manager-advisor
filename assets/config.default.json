@@ -1,0 +1,100 @@
+{
+  "title": "",
+  "terms": {
+    "team": "team",
+    "teams": "teams"
+  },
+  "role": "manager-of-managers",
+  "planning": {
+    "weeks": 13,
+    "debt_reserve_pct": 20
+  },
+  "status": {
+    "red_if_reds": 2,
+    "yellow_if_yellows": 2
+  },
+  "metrics": {
+    "delivery": {
+      "label": "Delivery vs plan",
+      "on": true,
+      "weight": 1,
+      "critical": true,
+      "higher_is_better": true,
+      "green": 90,
+      "yellow": 75,
+      "unit": "% of planned points"
+    },
+    "cfr": {
+      "label": "Change failure rate",
+      "on": true,
+      "weight": 1,
+      "critical": false,
+      "higher_is_better": false,
+      "green": 10,
+      "yellow": 20,
+      "unit": "%"
+    },
+    "mttr": {
+      "label": "Time to restore",
+      "on": true,
+      "weight": 1,
+      "critical": false,
+      "higher_is_better": false,
+      "green": 4,
+      "yellow": 24,
+      "unit": "hours"
+    },
+    "lead": {
+      "label": "Lead time",
+      "on": true,
+      "weight": 1,
+      "critical": false,
+      "higher_is_better": false,
+      "green": 3,
+      "yellow": 10,
+      "unit": "days"
+    },
+    "pages": {
+      "label": "On-call pages",
+      "on": true,
+      "weight": 1,
+      "critical": false,
+      "higher_is_better": false,
+      "green": 5,
+      "yellow": 15,
+      "unit": "per week"
+    },
+    "roles": {
+      "label": "Open roles",
+      "on": true,
+      "weight": 1,
+      "critical": false,
+      "higher_is_better": false,
+      "green": 15,
+      "yellow": 30,
+      "unit": "% of headcount"
+    },
+    "blockers": {
+      "label": "Open blockers",
+      "on": true,
+      "weight": 1,
+      "critical": false,
+      "higher_is_better": false,
+      "green": 1,
+      "yellow": 3,
+      "unit": "count"
+    },
+    "risk": {
+      "label": "Attrition risk",
+      "on": true,
+      "weight": 1,
+      "critical": false,
+      "unit": "low / medium / high"
+    }
+  },
+  "sites": {},
+  "workday": {
+    "start": 9,
+    "end": 17
+  }
+}

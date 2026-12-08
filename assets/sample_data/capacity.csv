@@ -1,0 +1,10 @@
+pod,headcount,new_hires,leave_pct,oncall_pct,interview_pct,committed_weeks
+Checkout,8,0,8,5,3,66
+Catalog,7,1,9,4,2,55
+Search & Discovery,6,2,10,6,6,48
+Pricing,6,0,7,3,3,52
+Loyalty,5,0,6,2,1,40
+Identity,7,1,8,10,5,60
+Data Platform,9,2,6,4,8,70
+Developer Experience,6,0,9,3,4,50
+Payments Rails,8,0,7,12,2,72

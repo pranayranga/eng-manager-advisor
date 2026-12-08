@@ -1,0 +1,669 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Team Command Center</title>
+<meta name="claude:search" content="A configurable dashboard for engineering managers who run several teams across sites and business lines. Load team, capacity and hiring CSVs or edit tables in place to see health status, DORA tiers, capacity gaps, attrition risk, time-zone overlap and a copy-ready weekly update, with charts, a settings tab and a light and dark theme. Similar to an engineering health scorecard or team capacity planner.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Sora:wght@500;600;700&display=swap" rel="stylesheet">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
+<style>
+/* Layout idea: calm left-to-right reading, summary tiles first, detail below. Tokens drive every color. */
+:root{--bg:#f3f5f2;--surface:#ffffff;--surface-2:#eaeee9;--ink:#18232d;--ink-2:#55626d;--line:#dbe1da;--accent:#0e7490;--accent-soft:#d3ecf2;--c2:#d9822b;--c3:#5b7f3a;--c4:#a24b6b;--good:#2f9e6b;--warn:#d99a1f;--bad:#d4493e;--good-soft:#dcf1e6;--warn-soft:#faedcf;--bad-soft:#f8dedb;--shadow:0 1px 2px rgba(24,35,45,.06),0 6px 20px rgba(24,35,45,.05);--display:"Sora","DM Sans",system-ui,sans-serif;--body:"DM Sans",system-ui,sans-serif;color-scheme:light}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#0e1620;--surface:#16212d;--surface-2:#1d2a38;--ink:#e7eef5;--ink-2:#93a3b3;--line:#27384a;--accent:#4cc3e0;--accent-soft:#17384a;--c2:#f0a35a;--c3:#8fc06a;--c4:#e08cab;--good:#47c68d;--warn:#f0b840;--bad:#f0675c;--good-soft:#143a2d;--warn-soft:#3d3115;--bad-soft:#40201d;--shadow:0 1px 2px rgba(0,0,0,.3),0 8px 24px rgba(0,0,0,.25);color-scheme:dark}}
+:root[data-theme="dark"]{--bg:#0e1620;--surface:#16212d;--surface-2:#1d2a38;--ink:#e7eef5;--ink-2:#93a3b3;--line:#27384a;--accent:#4cc3e0;--accent-soft:#17384a;--c2:#f0a35a;--c3:#8fc06a;--c4:#e08cab;--good:#47c68d;--warn:#f0b840;--bad:#f0675c;--good-soft:#143a2d;--warn-soft:#3d3115;--bad-soft:#40201d;--shadow:0 1px 2px rgba(0,0,0,.3),0 8px 24px rgba(0,0,0,.25);color-scheme:dark}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+*{box-sizing:border-box}
+html,body{margin:0}
+body{background:var(--bg);color:var(--ink);font:15px/1.5 var(--body);-webkit-font-smoothing:antialiased}
+button,input,select,textarea{font:inherit;color:inherit}
+h1,h2,h3{font-family:var(--display);margin:0;text-wrap:balance;letter-spacing:-.01em}
+.shell{max-width:1240px;margin:0 auto;padding:20px 16px 56px}
+.top{display:flex;flex-wrap:wrap;gap:16px;align-items:center;justify-content:space-between;padding:6px 0 18px}
+.brand{display:flex;gap:12px;align-items:center}
+.logo{width:40px;height:40px;border-radius:12px;background:linear-gradient(135deg,var(--accent),var(--c3));display:grid;place-items:center;box-shadow:var(--shadow)}
+.logo svg{width:22px;height:22px}
+.brand h1{font-size:22px}
+.brand p{margin:0;color:var(--ink-2);font-size:13px}
+.tools{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.btn{border:1px solid var(--line);background:var(--surface);border-radius:10px;padding:8px 12px;cursor:pointer;font-weight:500;font-size:14px;transition:border-color .15s,background .15s}
+.btn:hover{border-color:var(--accent)}
+.btn.primary{background:var(--accent);border-color:var(--accent);color:#fff}
+.btn.small{padding:4px 9px;font-size:13px}
+.btn:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible,.tab-btn:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.seg{display:inline-flex;border:1px solid var(--line);border-radius:10px;overflow:hidden;background:var(--surface)}
+.seg button{border:0;background:transparent;padding:7px 11px;cursor:pointer;font-size:13px;color:var(--ink-2)}
+.seg button[aria-pressed="true"]{background:var(--accent-soft);color:var(--ink);font-weight:600}
+.banner{display:none;margin:0 0 14px;padding:10px 14px;border-radius:12px;background:var(--warn-soft);border:1px solid var(--warn);font-size:14px}
+.banner.show{display:block}
+.tabs{display:flex;gap:4px;overflow-x:auto;border-bottom:1px solid var(--line);margin-bottom:18px}
+.tab-btn{border:0;background:transparent;padding:10px 14px;cursor:pointer;color:var(--ink-2);font-weight:500;border-bottom:3px solid transparent;white-space:nowrap}
+.tab-btn[aria-selected="true"]{color:var(--ink);border-bottom-color:var(--accent);font-weight:700}
+.tab{display:none}.tab.on{display:block}
+.grid{display:grid;gap:16px}
+.g-tiles{grid-template-columns:repeat(auto-fit,minmax(170px,1fr));margin-bottom:16px}
+.g-2{grid-template-columns:repeat(auto-fit,minmax(min(100%,440px),1fr));margin-bottom:16px}
+.card{background:var(--surface);border:1px solid var(--line);border-radius:16px;padding:16px 18px;box-shadow:var(--shadow);min-width:0}
+.card h3{font-size:15px;margin-bottom:2px}
+.card .sub{color:var(--ink-2);font-size:13px;margin:0 0 12px}
+.tile{position:relative;overflow:hidden}
+.tile .lab{color:var(--ink-2);font-size:13px}
+.tile .val{font:700 28px/1.15 var(--display);font-variant-numeric:tabular-nums;margin-top:4px}
+.tile .note{color:var(--ink-2);font-size:12px;margin-top:2px}
+.tile::before{content:"";position:absolute;left:0;top:0;bottom:0;width:4px;background:var(--accent)}
+.tile.good::before{background:var(--good)}.tile.warn::before{background:var(--warn)}.tile.bad::before{background:var(--bad)}
+.chart{position:relative;height:280px}
+.chart.tall{height:340px}
+.pill{display:inline-block;padding:2px 10px;border-radius:999px;font-size:12px;font-weight:700;letter-spacing:.02em}
+.pill.GREEN,.pill.g,.pill.Elite,.pill.Accepted,.pill.Offer{background:var(--good-soft);color:var(--good)}
+.pill.YELLOW,.pill.y,.pill.High,.pill.Interviewing,.pill.SLACK{background:var(--warn-soft);color:var(--warn)}
+.pill.RED,.pill.r,.pill.Low{background:var(--bad-soft);color:var(--bad)}
+.pill.Medium,.pill.Open{background:var(--surface-2);color:var(--ink-2)}
+.pill.Elite{background:var(--accent-soft);color:var(--accent)}
+.pill.High.tier{background:var(--good-soft);color:var(--good)}
+.pill.Medium.tier{background:var(--warn-soft);color:var(--warn)}
+.pill.Low.tier{background:var(--bad-soft);color:var(--bad)}
+.scroll{overflow-x:auto}
+table{border-collapse:collapse;width:100%;font-size:14px}
+th{text-align:left;font-weight:600;color:var(--ink-2);font-size:12px;text-transform:uppercase;letter-spacing:.04em;padding:8px 8px;border-bottom:1px solid var(--line);white-space:nowrap}
+td{padding:6px 8px;border-bottom:1px solid var(--line);vertical-align:middle;font-variant-numeric:tabular-nums}
+tr:last-child td{border-bottom:0}
+td input,td select{width:100%;min-width:56px;background:var(--surface-2);border:1px solid transparent;border-radius:8px;padding:5px 7px}
+td input:hover,td select:hover{border-color:var(--line)}
+td input.n{width:76px;text-align:right}
+td.name input{min-width:130px;font-weight:600}
+.attn{display:grid;gap:10px}
+.attn-item{display:flex;gap:10px;align-items:flex-start;padding:10px 12px;border-radius:12px;background:var(--surface-2);border-left:4px solid var(--warn)}
+.attn-item.RED{border-left-color:var(--bad)}
+.attn-item b{display:block}
+.attn-item span{color:var(--ink-2);font-size:13px}
+.bar-mini{height:8px;border-radius:99px;background:var(--surface-2);overflow:hidden;min-width:90px}
+.bar-mini i{display:block;height:100%;border-radius:99px;background:var(--accent)}
+.controls{display:flex;flex-wrap:wrap;gap:14px;align-items:center;margin-bottom:12px}
+.controls label{display:flex;gap:8px;align-items:center;color:var(--ink-2);font-size:14px}
+.controls input{width:76px;background:var(--surface-2);border:1px solid var(--line);border-radius:8px;padding:5px 7px;text-align:right}
+.legend{display:flex;flex-wrap:wrap;gap:6px 14px;color:var(--ink-2);font-size:12.5px;margin-top:10px}
+textarea.upd{width:100%;min-height:420px;background:var(--surface-2);border:1px solid var(--line);border-radius:12px;padding:14px;font:14px/1.6 var(--body);resize:vertical}
+.row-actions{display:flex;gap:8px;margin-top:12px;flex-wrap:wrap}
+.help{color:var(--ink-2);font-size:13px}
+.help code{background:var(--surface-2);padding:1px 6px;border-radius:6px;font-size:12.5px}
+.drop{border:2px dashed var(--line);border-radius:14px;padding:14px;text-align:center;color:var(--ink-2);font-size:14px}
+.drop.over{border-color:var(--accent);background:var(--accent-soft)}
+.toast{position:fixed;bottom:18px;left:50%;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:12px;font-size:14px;opacity:0;pointer-events:none;transition:opacity .2s;z-index:9}
+.toast.show{opacity:1}
+@media (max-width:640px){.brand h1{font-size:19px}.chart{height:240px}}
+
+.modal{position:fixed;inset:0;background:rgba(10,18,26,.55);display:none;align-items:center;justify-content:center;padding:16px;z-index:20}
+.modal.show{display:flex}
+.modal .card{max-width:640px;width:100%;max-height:88vh;overflow:auto}
+.maprow{display:grid;grid-template-columns:150px 1fr;gap:10px;align-items:center;margin:6px 0}
+.maprow select,.field input,.field select{width:100%;background:var(--surface-2);border:1px solid var(--line);border-radius:8px;padding:6px 8px}
+.field{display:grid;gap:4px;margin-bottom:10px;font-size:13px;color:var(--ink-2)}
+.set-grid{display:grid;gap:16px;grid-template-columns:repeat(auto-fit,minmax(min(100%,380px),1fr));margin-bottom:16px}
+td input[type=checkbox]{width:auto;min-width:0}
+.welcome{display:grid;gap:12px;text-align:left}
+.welcome .steps{display:flex;gap:10px;flex-wrap:wrap}
+.empty-note{display:grid;place-items:center;height:100%;color:var(--ink-2);font-size:14px;text-align:center}
+.chk{display:flex;gap:8px;align-items:center;justify-content:center;margin-top:8px;font-size:13px;color:var(--ink-2)}
+</style>
+</head>
+<body>
+<div class="shell">
+  <header class="top">
+    <div class="brand">
+      <div class="logo" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12h4l3-8 4 16 3-8h4"/></svg></div>
+      <div><h1 id="ttl">Team Command Center</h1><p id="subtitle"></p></div>
+    </div>
+    <div class="tools">
+      <button class="btn primary" id="btnUpload" type="button">Load CSV files</button>
+      <button class="btn" id="btnSample" type="button">Load sample data</button>
+      <button class="btn" id="btnClear" type="button">Clear</button>
+      <div class="seg" role="group" aria-label="Theme">
+        <button type="button" data-theme-set="auto" aria-pressed="true">Auto</button>
+        <button type="button" data-theme-set="light" aria-pressed="false">Light</button>
+        <button type="button" data-theme-set="dark" aria-pressed="false">Dark</button>
+      </div>
+      <input type="file" id="fileIn" accept=".csv,text/csv" multiple hidden>
+    </div>
+  </header>
+  <div class="banner" id="banner"><b>Sample data.</b> These are made-up {teams} so you can see the layout. Load your own CSV files or edit any table to replace them.</div>
+
+  <nav class="tabs" role="tablist" aria-label="Sections">
+    <button class="tab-btn" role="tab" data-tab="overview" aria-selected="true">Overview</button>
+    <button class="tab-btn" role="tab" data-tab="teams" aria-selected="false" data-t="{Team} scorecard">Scorecard</button>
+    <button class="tab-btn" role="tab" data-tab="capacity" aria-selected="false">Capacity</button>
+    <button class="tab-btn" role="tab" data-tab="people" aria-selected="false">Hiring &amp; attrition</button>
+    <button class="tab-btn" role="tab" data-tab="update" aria-selected="false">Weekly update</button>
+    <button class="tab-btn" role="tab" data-tab="settings" aria-selected="false">Settings</button>
+  </nav>
+
+  <section class="tab on" id="tab-overview">
+    <div class="card welcome" id="welcome" style="display:none;margin-bottom:16px">
+      <h3>Start here</h3>
+      <p class="help" style="margin:0">Nothing is loaded yet. Pick one way in. Everything stays in this browser.</p>
+      <div class="steps">
+        <button class="btn primary" data-act="sample" type="button">Explore with sample data</button>
+        <button class="btn" data-act="upload" type="button">Load my CSV files</button>
+        <button class="btn" data-act="addteam" type="button" data-t="Add a {team} by hand">Add a team by hand</button>
+      </div>
+      <p class="help" style="margin:0">Need a starting file? Copy a header row, paste it into a spreadsheet, fill it in and save it as CSV:
+        <button class="btn small" data-tpl="pods" type="button" data-t="{Teams} template">Teams template</button>
+        <button class="btn small" data-tpl="capacity" type="button">Capacity template</button>
+        <button class="btn small" data-tpl="hiring" type="button">Hiring template</button></p>
+      <p class="help" style="margin:0">Then open the <b>Settings</b> tab to rename "{team}", turn metrics on or off, and set your own targets.</p>
+    </div>
+    <div class="grid g-tiles" id="tiles"></div>
+    <div class="grid g-2">
+      <div class="card"><h3 data-t="{Team} status">Status</h3><p class="sub">Green, yellow and red across everything loaded</p><div class="chart"><canvas id="chStatus" aria-label="Status doughnut chart" role="img"></canvas></div></div>
+      <div class="card"><h3>Delivery against plan</h3><p class="sub" data-t="Delivered points as a share of planned, by {team}">Delivered as a share of planned</p><div class="chart" id="wDelivery"><canvas id="chDelivery" aria-label="Delivery bar chart" role="img"></canvas></div></div>
+    </div>
+    <div class="grid g-2">
+      <div class="card"><h3>Needs your attention</h3><p class="sub" data-t="Red and yellow {teams} with the reasons">Red and yellow with the reasons</p><div class="attn" id="attn"></div></div>
+      <div class="card" id="rollCard"><h3>Roll-ups</h3><p class="sub">By site and by business line, when those columns exist</p><div class="scroll" id="rollup"></div></div>
+    </div>
+  </section>
+
+  <section class="tab" id="tab-teams">
+    <div class="card" style="margin-bottom:16px">
+      <h3 data-t="{Team} scorecard">Scorecard</h3>
+      <p class="sub">Edit any value; status, score and DORA tier update when you leave the field. Empty cells are skipped, not counted as zero.</p>
+      <div class="scroll" id="teamTable"></div>
+      <div class="row-actions"><button class="btn small" id="addTeam" type="button" data-t="Add {team}">Add team</button><button class="btn small" id="copyTeams" type="button">Copy as CSV</button></div>
+      <div class="legend" id="thLegend"></div>
+    </div>
+    <div class="grid g-2">
+      <div class="card"><h3>Speed against stability</h3><p class="sub" data-t="Each dot is a {team}: lead time (days) across, change failure rate (%) up. Bottom left is best.">Lead time across, change failure up.</p><div class="chart tall"><canvas id="chScatter" aria-label="Lead time versus change failure scatter" role="img"></canvas></div></div>
+      <div class="card"><h3>Health score</h3><p class="sub">0 to 100, from the checks you have switched on</p><div class="chart tall" id="wScore"><canvas id="chScore" aria-label="Health score bar chart" role="img"></canvas></div></div>
+    </div>
+  </section>
+
+  <section class="tab" id="tab-capacity">
+    <div class="card" style="margin-bottom:16px">
+      <h3>Capacity for the planning period</h3>
+      <p class="sub">Engineer-weeks. New hires count as half until ramped. Leave, on-call and interviewing come off the top; a reserve is kept for debt and reliability.</p>
+      <div class="controls">
+        <label>Weeks in period <input type="number" id="weeks" min="1" max="52" step="1"></label>
+        <label>Debt and reliability reserve (%) <input type="number" id="debt" min="0" max="60" step="1"></label>
+      </div>
+      <div class="scroll" id="capTable"></div>
+      <div class="row-actions"><button class="btn small" id="addCap" type="button" data-t="Add {team}">Add team</button><button class="btn small" id="copyCap" type="button">Copy as CSV</button></div>
+    </div>
+    <div class="grid g-2">
+      <div class="card"><h3>Committed work against roadmap capacity</h3><p class="sub">Where a committed bar is taller than its capacity bar, that group is over-committed.</p><div class="chart tall"><canvas id="chCap" aria-label="Capacity versus committed bar chart" role="img"></canvas></div></div>
+      <div class="card"><h3>Where the engineer-weeks go</h3><p class="sub">Total across everything loaded</p><div class="chart tall"><canvas id="chSplit" aria-label="Capacity allocation doughnut" role="img"></canvas></div></div>
+    </div>
+  </section>
+
+  <section class="tab" id="tab-people">
+    <div class="grid g-tiles" id="peopleTiles"></div>
+    <div class="card" style="margin-bottom:16px">
+      <h3>Open roles</h3><p class="sub">One row per open requisition.</p>
+      <div class="scroll" id="hireTable"></div>
+      <div class="row-actions"><button class="btn small" id="addHire" type="button">Add role</button><button class="btn small" id="copyHire" type="button">Copy as CSV</button></div>
+    </div>
+    <div class="grid g-2">
+      <div class="card"><h3 data-t="Open roles by {team}">Open roles</h3><p class="sub">From the scorecard</p><div class="chart" id="wRoles"><canvas id="chRoles" aria-label="Open roles bar chart" role="img"></canvas></div></div>
+      <div class="card"><h3>Attrition risk</h3><p class="sub" data-t="{Teams} by manager-rated risk, with exits in the last 12 months">By risk level</p><div class="chart"><canvas id="chRisk" aria-label="Attrition risk chart" role="img"></canvas></div></div>
+    </div>
+    <div class="card"><h3>Hiring pipeline</h3><p class="sub">Roles by stage</p><div class="chart" style="height:220px"><canvas id="chStage" aria-label="Hiring pipeline bar chart" role="img"></canvas></div></div>
+  </section>
+
+  <section class="tab" id="tab-update">
+    <div class="card">
+      <h3>Weekly update for your manager</h3>
+      <p class="sub">Drafted from the data on the other tabs. Edit the text, then copy it.</p>
+      <textarea class="upd" id="updText" aria-label="Weekly update text"></textarea>
+      <div class="row-actions"><button class="btn primary" id="copyUpd" type="button">Copy update</button><button class="btn" id="regen" type="button">Regenerate from data</button></div>
+    </div>
+  </section>
+
+  <section class="tab" id="tab-settings">
+    <div class="set-grid">
+      <div class="card">
+        <h3>Names and planning</h3><p class="sub">Make the page speak your language.</p>
+        <div class="field"><label for="sTitle">Page title (blank for the default)</label><input id="sTitle" type="text" placeholder="e.g. Platform Org Health"></div>
+        <div class="field"><label for="sTeam">What you call one team</label><input id="sTeam" type="text" placeholder="team, pod, squad, tribe"></div>
+        <div class="field"><label for="sTeams">Plural</label><input id="sTeams" type="text"></div>
+        <div class="field"><label for="sRoleSel">Your level</label><select id="sRoleSel"><option value="team-lead">Team lead or EM of one team</option><option value="manager-of-managers">Manager of several teams</option><option value="director">Director or head of engineering</option></select></div>
+        <div class="field"><label for="sWeeks">Weeks in a planning period</label><input id="sWeeks" type="number" min="1" max="52"></div>
+        <div class="field"><label for="sDebt">Debt and reliability reserve (%)</label><input id="sDebt" type="number" min="0" max="60"></div>
+        <div class="field"><label for="sRed">Mark a team RED when this many checks are red</label><input id="sRed" type="number" min="1" max="8"></div>
+        <div class="field"><label for="sYel">Mark YELLOW when this many checks are yellow (or one is red)</label><input id="sYel" type="number" min="1" max="8"></div>
+      </div>
+      <div class="card">
+        <h3>Sites and time-zone overlap</h3><p class="sub">Sites come from your data. Enter each site's offset from UTC (London winter 0, New York winter -5, India 5.5) to see shared working hours.</p>
+        <div class="controls"><label>Workday starts <input type="number" id="wdS" min="0" max="23" step="0.5"></label><label>ends <input type="number" id="wdE" min="1" max="24" step="0.5"></label></div>
+        <div id="siteBox"></div>
+      </div>
+    </div>
+    <div class="card" style="margin-bottom:16px">
+      <h3>Metrics, weights and targets</h3>
+      <p class="sub">Switch off anything you do not track. A metric also counts only when its column has a value. <b>Critical</b> means one red on it makes the whole team RED.</p>
+      <div class="scroll" id="metricBox"></div>
+    </div>
+    <div class="card">
+      <h3>Save or share your settings</h3>
+      <p class="sub">Copy the settings as JSON to keep them or give them to another manager. The same file works with the command-line scripts (<code>--config</code>).</p>
+      <div class="row-actions"><button class="btn primary" id="cfgCopy" type="button">Copy settings JSON</button><button class="btn" id="cfgLoad" type="button">Load settings JSON</button><button class="btn" id="cfgReset" type="button">Reset to defaults</button></div>
+      <input type="file" id="cfgFile" accept=".json,application/json" hidden>
+    </div>
+  </section>
+
+  <div class="card" style="margin-top:20px">
+    <h3>Loading your own data</h3>
+    <p class="help">Choose or drop up to three CSV files. The page recognises each by its columns and matches names loosely (<code>team</code>, <code>squad</code> or <code>pod</code> all work). If it cannot, a mapping screen lets you point each field at one of your columns, and it remembers the choice.</p>
+    <div class="drop" id="drop">Drop CSV files here</div>
+    <label class="chk"><input type="checkbox" id="chkMap"> Review the column mapping before loading</label>
+    <p class="help" style="margin-bottom:0"><b>teams</b> (only the first column is required): pod, business_line, site, lead, headcount, open_roles, planned, delivered, deploys_per_week, lead_time_days, cfr, mttr_hours, pages_per_week, attrition_risk, blockers, exits_12m<br>
+    <b>capacity</b>: pod, headcount, new_hires, leave_pct, oncall_pct, interview_pct, committed_weeks<br>
+    <b>hiring</b>: pod, role, level, site, stage (Open, Interviewing, Offer, Accepted), days_open<br>
+    Data stays in this browser only. Nothing is uploaded anywhere.</p>
+  </div>
+</div>
+
+<div class="modal" id="mapper" role="dialog" aria-modal="true" aria-labelledby="mapTitle">
+  <div class="card">
+    <h3 id="mapTitle">Match your columns</h3>
+    <p class="sub" id="mapFile"></p>
+    <div class="field"><label for="mapKind">This file contains</label><select id="mapKind"><option value="pods">Teams (scorecard data)</option><option value="capacity">Capacity data</option><option value="hiring">Open roles</option></select></div>
+    <div id="mapRows"></div>
+    <div class="row-actions"><button class="btn primary" id="mapOk" type="button">Use this mapping</button><button class="btn" id="mapCancel" type="button">Skip this file</button></div>
+  </div>
+</div>
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+<script>
+/* ---------- defaults and column aliases (no DOM) ---------- */
+const DEFAULT_CONFIG={title:'',terms:{team:'team',teams:'teams'},role:'manager-of-managers',planning:{weeks:13,debt_reserve_pct:20},status:{red_if_reds:2,yellow_if_yellows:2},workday:{start:9,end:17},sites:{},
+ metrics:{
+  delivery:{label:'Delivery vs plan',unit:'% of planned points',on:true,weight:1,critical:true,higher_is_better:true,green:90,yellow:75},
+  cfr:{label:'Change failure rate',unit:'%',on:true,weight:1,critical:false,higher_is_better:false,green:10,yellow:20},
+  mttr:{label:'Time to restore',unit:'hours',on:true,weight:1,critical:false,higher_is_better:false,green:4,yellow:24},
+  lead:{label:'Lead time',unit:'days',on:true,weight:1,critical:false,higher_is_better:false,green:3,yellow:10},
+  pages:{label:'On-call pages',unit:'per week',on:true,weight:1,critical:false,higher_is_better:false,green:5,yellow:15},
+  roles:{label:'Open roles',unit:'% of headcount',on:true,weight:1,critical:false,higher_is_better:false,green:15,yellow:30},
+  blockers:{label:'Open blockers',unit:'count',on:true,weight:1,critical:false,higher_is_better:false,green:1,yellow:3},
+  risk:{label:'Attrition risk',unit:'low / medium / high',on:true,weight:1,critical:false}}};
+const ALIAS={
+ pods:{pod:['pod','team','squad','podname','teamname','group'],business_line:['businessline','bl','product','domain','area'],site:['site','location','office','region','country'],lead:['lead','manager','owner','em','techlead'],headcount:['headcount','hc','size','engineers','people'],open_roles:['openroles','openreqs','reqs','vacancies'],planned:['planned','plannedpoints','committedpoints','commitment'],delivered:['delivered','deliveredpoints','completed','completedpoints','done'],deploys_per_week:['deploysperweek','deploymentfrequency','deploys'],lead_time_days:['leadtimedays','leadtime','cycletime','cycletimedays'],cfr:['cfr','changefailurerate','changefailpct','changefailure'],mttr_hours:['mttrhours','mttr','timetorestore'],pages_per_week:['pagesperweek','pages','oncallpages'],attrition_risk:['attritionrisk','flightrisk','retentionrisk'],blockers:['blockers','openblockers','dependencies'],exits_12m:['exits12m','exits','attrition12m','regrettedexits']},
+ capacity:{pod:['pod','team','squad','group'],headcount:['headcount','hc','size','engineers','people'],new_hires:['newhires','ramping','rampinghires'],leave_pct:['leavepct','leave','pto'],oncall_pct:['oncallpct','oncall','support'],interview_pct:['interviewpct','interviewing','hiringload'],committed_weeks:['committedweeks','commitments','plannedweeks']},
+ hiring:{pod:['pod','team','squad','group'],role:['role','title','position'],level:['level','seniority'],site:['site','location','office'],stage:['stage','status'],days_open:['daysopen','age','days']}
+};
+const COLS={
+ pods:['pod','business_line','site','lead','headcount','open_roles','planned','delivered','deploys_per_week','lead_time_days','cfr','mttr_hours','pages_per_week','attrition_risk','blockers','exits_12m'],
+ capacity:['pod','headcount','new_hires','leave_pct','oncall_pct','interview_pct','committed_weeks'],
+ hiring:['pod','role','level','site','stage','days_open']
+};
+const NUMERIC=new Set(['headcount','open_roles','planned','delivered','deploys_per_week','lead_time_days','cfr','mttr_hours','pages_per_week','blockers','exits_12m','new_hires','leave_pct','oncall_pct','interview_pct','committed_weeks','days_open']);
+const METRIC_KEYS=['delivery','cfr','mttr','lead','pages','roles','blockers','risk'];
+const norm=h=>String(h).toLowerCase().replace(/[^a-z0-9]/g,'');
+const has=v=>v!==undefined&&v!==null&&String(v).trim()!=='';
+const num=v=>{const n=parseFloat(String(v==null?'':v).replace('%',''));return isNaN(n)?0:n};
+const esc=s=>String(s==null?'':s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const clone=o=>JSON.parse(JSON.stringify(o));
+function deepMerge(a,b){const o=clone(a);for(const k in (b||{})){if(b[k]&&typeof b[k]==='object'&&!Array.isArray(b[k])&&o[k]&&typeof o[k]==='object')o[k]=deepMerge(o[k],b[k]);else o[k]=b[k]}return o}
+
+function parseCSV(t){const rows=[];let r=[],f='',q=false;for(let i=0;i<t.length;i++){const c=t[i];if(q){if(c=='"'){if(t[i+1]=='"'){f+='"';i++}else q=false}else f+=c}else if(c=='"')q=true;else if(c==','){r.push(f);f=''}else if(c=='\n'||c=='\r'){if(c=='\r'&&t[i+1]=='\n')i++;r.push(f);f='';if(r.some(x=>x.trim()!==''))rows.push(r);r=[]}else f+=c}r.push(f);if(r.some(x=>x.trim()!==''))rows.push(r);return rows}
+function autoMap(kind,head){return head.map(h=>{for(const k in ALIAS[kind])if(ALIAS[kind][k].includes(norm(h)))return k;return null})}
+function detect(head){let best=null,bestN=0,bestMap=null;for(const kind of Object.keys(ALIAS)){const map=autoMap(kind,head);const n=new Set(map.filter(Boolean)).size;if(map.includes('pod')&&n>bestN){best=kind;bestN=n;bestMap=map}}return bestN>=3?{kind:best,map:bestMap}:null}
+function toRows(kind,body,map){return body.map(r=>{const o={};COLS[kind].forEach(c=>o[c]='');map.forEach((c,i)=>{if(c)o[c]=(r[i]||'').trim()});return o}).filter(o=>o.pod)}
+
+const lvlOf=(v,m)=>m.higher_is_better?(v>=m.green?'g':v>=m.yellow?'y':'r'):(v<=m.green?'g':v<=m.yellow?'y':'r');
+function doraTier(d,l,c,m){const s=[d>=7?3:d>=1?2:d>=.25?1:0,l<=1?3:l<=7?2:l<=30?1:0,c<=5?3:c<=10?2:c<=20?1:0,m<=1?3:m<=24?2:m<=168?1:0];const a=s.reduce((x,y)=>x+y,0)/4;return a>=2.5?'Elite':a>=1.75?'High':a>=1?'Medium':'Low'}
+function evalPod(p,cfg){
+ const M=cfg.metrics,checks=[],hc=num(p.headcount);let delivery=null;
+ const add=(k,txt,s)=>{const m=M[k];if(m&&m.on!==false)checks.push({k,label:m.label,txt,s,w:num(m.weight)||0,crit:!!m.critical})};
+ if(has(p.planned)&&num(p.planned)>0&&has(p.delivered)){delivery=num(p.delivered)/num(p.planned);add('delivery',Math.round(delivery*100)+'%',lvlOf(delivery*100,M.delivery))}
+ if(has(p.cfr))add('cfr',num(p.cfr)+'%',lvlOf(num(p.cfr),M.cfr));
+ if(has(p.mttr_hours))add('mttr',num(p.mttr_hours)+'h',lvlOf(num(p.mttr_hours),M.mttr));
+ if(has(p.lead_time_days))add('lead',num(p.lead_time_days)+'d',lvlOf(num(p.lead_time_days),M.lead));
+ if(has(p.pages_per_week))add('pages',num(p.pages_per_week)+'/wk',lvlOf(num(p.pages_per_week),M.pages));
+ if(has(p.open_roles)&&hc)add('roles',String(num(p.open_roles)),lvlOf(num(p.open_roles)/hc*100,M.roles));
+ if(has(p.blockers))add('blockers',String(num(p.blockers)),lvlOf(num(p.blockers),M.blockers));
+ if(has(p.attrition_risk)){const r=String(p.attrition_risk).toLowerCase();add('risk',r,r==='low'?'g':r==='medium'?'y':'r')}
+ const four=[p.deploys_per_week,p.lead_time_days,p.cfr,p.mttr_hours];
+ const dora=four.every(has)?doraTier(...four.map(num)):'n/a';
+ if(!checks.length)return{status:'N/A',score:null,delivery,dora,checks,flags:[]};
+ const reds=checks.filter(c=>c.s==='r').length,yel=checks.filter(c=>c.s==='y').length,crit=checks.some(c=>c.s==='r'&&c.crit);
+ const st=cfg.status;
+ const status=(reds>=st.red_if_reds||crit)?'RED':(reds>=1||yel>=st.yellow_if_yellows)?'YELLOW':'GREEN';
+ const ws=checks.reduce((a,c)=>a+c.w,0)||1;
+ const score=Math.round(checks.reduce((a,c)=>a+({g:100,y:60,r:20}[c.s])*c.w,0)/ws);
+ return{status,score,delivery,dora,checks,flags:checks.filter(c=>c.s!=='g').map(c=>c.label+' '+c.txt)};
+}
+function evalCap(r,weeks,debt){
+ const avail=Math.max(num(r.headcount)-.5*num(r.new_hires),0)*weeks*Math.max(1-(num(r.leave_pct)+num(r.oncall_pct)+num(r.interview_pct))/100,0);
+ const roadmap=avail*(1-debt/100),committed=num(r.committed_weeks),gap=roadmap-committed,pct=roadmap?gap/roadmap:0;
+ return{avail,roadmap,committed,gap,status:pct<-.10?'RED':gap<0?'YELLOW':pct>.25?'SLACK':'GREEN'};
+}
+function overlapHours(a,b,wd){const s1=wd.start-a,e1=wd.end-a,s2=wd.start-b,e2=wd.end-b;return Math.max(0,Math.min(e1,e2)-Math.max(s1,s2))}
+/*__UI__*/
+
+/* ---------- state ---------- */
+const SAMPLE={
+pods:`pod,business_line,site,lead,headcount,open_roles,planned,delivered,deploys_per_week,lead_time_days,cfr,mttr_hours,pages_per_week,attrition_risk,blockers,exits_12m
+Checkout,Commerce,NA-East,Lead A,8,1,52,49,9,1.5,6,1.5,4,low,1,0
+Catalog,Commerce,NA-East,Lead B,7,0,40,36,5,2.5,9,3,3,low,0,1
+Search & Discovery,Commerce,London,Lead C,6,2,38,26,2,6,14,10,7,medium,3,1
+Pricing,Commerce,NA-West,Lead D,6,1,34,31,4,3,8,2,2,low,1,0
+Loyalty,Commerce,NA-East,Lead E,5,0,28,27,3,2,5,1,1,low,0,0
+Identity,Platform Services,NA-West,Lead F,7,1,36,24,1,9,22,30,14,high,4,2
+Data Platform,Platform Services,NA-East,Lead G,9,2,45,38,3,4,12,6,6,medium,2,1
+Developer Experience,Platform Services,London,Lead H,6,1,30,28,6,1,4,2,2,low,1,0
+Payments Rails,Platform Services,NA-West,Lead I,8,0,48,42,3,5,11,5,9,medium,2,1`,
+capacity:`pod,headcount,new_hires,leave_pct,oncall_pct,interview_pct,committed_weeks
+Checkout,8,0,8,5,3,66
+Catalog,7,1,9,4,2,55
+Search & Discovery,6,2,10,6,6,48
+Pricing,6,0,7,3,3,52
+Loyalty,5,0,6,2,1,40
+Identity,7,1,8,10,5,60
+Data Platform,9,2,6,4,8,70
+Developer Experience,6,0,9,3,4,50
+Payments Rails,8,0,7,12,2,72`,
+hiring:`pod,role,level,site,stage,days_open
+Search & Discovery,Backend Engineer,Senior,London,Interviewing,48
+Search & Discovery,ML Engineer,Mid,London,Open,21
+Identity,Security Engineer,Senior,NA-West,Offer,62
+Data Platform,Data Engineer,Senior,NA-East,Interviewing,35
+Data Platform,Data Engineer,Mid,NA-East,Open,14
+Checkout,Frontend Engineer,Mid,NA-East,Accepted,70
+Pricing,Backend Engineer,Mid,NA-West,Open,40
+Developer Experience,SRE,Senior,London,Interviewing,55`};
+const KEY='pcc.v2';
+let S={pods:[],capacity:[],hiring:[],config:clone(DEFAULT_CONFIG),maps:{},source:'empty',update:''};
+const CFG=()=>S.config;
+function fromCSV(kind,text){const rows=parseCSV(text);const d=detect(rows[0]);return d&&d.kind===kind?toRows(kind,rows.slice(1),d.map):[]}
+function loadSample(){S.pods=fromCSV('pods',SAMPLE.pods);S.capacity=fromCSV('capacity',SAMPLE.capacity);S.hiring=fromCSV('hiring',SAMPLE.hiring);S.source='sample';S.update='';
+ if(!Object.keys(S.config.sites).length)S.config.sites={'London':{utc_offset:0},'NA-East':{utc_offset:-5},'NA-West':{utc_offset:-8}}}
+function save(){try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}}
+function restore(){try{let t=localStorage.getItem(KEY);if(t){const o=JSON.parse(t);if(o&&o.pods){o.config=deepMerge(DEFAULT_CONFIG,o.config||{});o.maps=o.maps||{};return o}}
+ t=localStorage.getItem('pcc.v1');if(t){const o=JSON.parse(t);if(o&&o.pods)return Object.assign({},S,{pods:o.pods,capacity:o.capacity||[],hiring:o.hiring||[],source:o.source||'user',config:deepMerge(DEFAULT_CONFIG,{planning:{weeks:o.weeks||13,debt_reserve_pct:o.debt==null?20:o.debt}})})}}catch(e){}return null}
+
+/* ---------- helpers ---------- */
+const $=id=>document.getElementById(id);
+const css=n=>getComputedStyle(document.documentElement).getPropertyValue(n).trim();
+const cap1=s=>s?s.charAt(0).toUpperCase()+s.slice(1):s;
+const W=s=>String(s).replace(/\{Teams\}/g,cap1(CFG().terms.teams)).replace(/\{Team\}/g,cap1(CFG().terms.team)).replace(/\{teams\}/g,CFG().terms.teams).replace(/\{team\}/g,CFG().terms.team);
+const STATUS_COL=()=>({GREEN:css('--good'),YELLOW:css('--warn'),RED:css('--bad'),SLACK:css('--accent')});
+function toast(m){const t=$('toast');t.textContent=m;t.classList.add('show');clearTimeout(toast.t);toast.t=setTimeout(()=>t.classList.remove('show'),2600)}
+const sum=(a,f)=>a.reduce((x,y)=>x+f(y),0);
+const sumBy=(a,k)=>sum(a,x=>num(x[k]));
+const anyHas=(rows,k)=>rows.some(r=>has(r[k]));
+function sitePalette(){const sites=[...new Set(S.pods.map(p=>p.site||'(no site)'))];const cols=[css('--accent'),css('--c2'),css('--c3'),css('--c4')];const m={};sites.forEach((s,i)=>m[s]=cols[i%cols.length]);return m}
+function applyTerms(){document.querySelectorAll('[data-t]').forEach(e=>{e.textContent=W(e.dataset.t)});const c=CFG();const t=c.title||W('{Teams} Command Center');$('ttl').textContent=t;document.title=t;
+ $('banner').innerHTML='<b>Sample data.</b> '+W('These are made-up {teams} so you can see the layout. Load your own CSV files or edit any table to replace them.')}
+function setH(wrapId,n,per){const w=$(wrapId);if(w)w.style.height=Math.max(260,n*(per||28)+70)+'px'}
+
+/* ---------- editable tables ---------- */
+const SELECTS={attrition_risk:['','low','medium','high'],stage:['Open','Interviewing','Offer','Accepted']};
+const COLLABEL=c=>c==='pod'?cap1(CFG().terms.team):c.replace(/_/g,' ');
+function editTable(ds,extra){
+ const cols=COLS[ds];
+ let h='<table><thead><tr>'+cols.map(c=>'<th>'+esc(COLLABEL(c))+'</th>').join('')+extra.map(e=>'<th>'+e.h+'</th>').join('')+'<th></th></tr></thead><tbody>';
+ S[ds].forEach((r,i)=>{
+  h+='<tr>'+cols.map(c=>{
+   const v=r[c];
+   if(SELECTS[c])return '<td><select data-ds="'+ds+'" data-i="'+i+'" data-k="'+c+'" aria-label="'+esc(COLLABEL(c))+' row '+(i+1)+'">'+SELECTS[c].map(o=>'<option value="'+o+'"'+(String(v||'').toLowerCase()===o.toLowerCase()?' selected':'')+'>'+(o||'-')+'</option>').join('')+'</select></td>';
+   const isN=NUMERIC.has(c);
+   return '<td'+(c==='pod'?' class="name"':'')+'><input class="'+(isN?'n':'')+'" '+(isN?'type="number" step="any" ':'type="text" ')+'data-ds="'+ds+'" data-i="'+i+'" data-k="'+c+'" value="'+esc(v)+'" aria-label="'+esc(COLLABEL(c))+' row '+(i+1)+'"></td>';
+  }).join('')+extra.map(e=>'<td data-cc="'+ds+':'+i+':'+e.id+'"></td>').join('')+'<td><button class="btn small" data-del="'+ds+':'+i+'" type="button" aria-label="Remove row '+(i+1)+'">Remove</button></td></tr>';
+ });
+ return h+'</tbody></table>';
+}
+const EXTRA={pods:[{id:'status',h:'Status'},{id:'score',h:'Score'},{id:'deliv',h:'Delivery'},{id:'dora',h:'DORA'}],capacity:[{id:'avail',h:'Available'},{id:'road',h:'Roadmap cap.'},{id:'gap',h:'Gap'},{id:'cstatus',h:'Status'}],hiring:[]};
+function computed(){
+ const P=CFG().planning;
+ document.querySelectorAll('[data-cc]').forEach(td=>{
+  const [ds,i,id]=td.dataset.cc.split(':');const r=S[ds][+i];if(!r)return;
+  if(ds==='pods'){const e=evalPod(r,CFG());
+   td.innerHTML=id==='status'?'<span class="pill '+e.status+'">'+e.status+'</span>':id==='score'?'<b>'+(e.score===null?'-':e.score)+'</b>':id==='deliv'?(e.delivery===null?'-':'<div class="bar-mini" title="'+Math.round(e.delivery*100)+'%"><i style="width:'+Math.min(100,e.delivery*100)+'%;background:'+STATUS_COL()[e.delivery*100>=CFG().metrics.delivery.green?'GREEN':e.delivery*100>=CFG().metrics.delivery.yellow?'YELLOW':'RED']+'"></i></div>'+Math.round(e.delivery*100)+'%'):(e.dora==='n/a'?'<span class="help">n/a</span>':'<span class="pill tier '+e.dora+'">'+e.dora+'</span>')}
+  if(ds==='capacity'){const e=evalCap(r,P.weeks,P.debt_reserve_pct);
+   td.innerHTML=id==='avail'?e.avail.toFixed(1):id==='road'?e.roadmap.toFixed(1):id==='gap'?'<b style="color:'+(e.gap<0?css('--bad'):css('--good'))+'">'+(e.gap>0?'+':'')+e.gap.toFixed(1)+'</b>':'<span class="pill '+e.status+'">'+e.status+'</span>'}
+ });
+}
+function csvOf(ds){const q=v=>/[",\n]/.test(v)?'"'+String(v).replace(/"/g,'""')+'"':v;return COLS[ds].join(',')+'\n'+S[ds].map(r=>COLS[ds].map(c=>q(r[c]==null?'':r[c])).join(',')).join('\n')}
+async function copy(text,msg){try{await navigator.clipboard.writeText(text);toast(msg||'Copied')}catch(e){const ta=document.createElement('textarea');ta.value=text;document.body.appendChild(ta);ta.select();try{document.execCommand('copy');toast(msg||'Copied')}catch(_){toast('Copy was blocked. Select the text and copy it yourself.')}ta.remove()}}
+
+/* ---------- charts ---------- */
+const charts={};
+function emptyChart(id,msg){const el=$(id);if(!el)return;if(charts[id]){charts[id].destroy();delete charts[id]}const ctx=el.getContext('2d');const w=el.clientWidth||300,h=el.clientHeight||200;el.width=w;el.height=h;ctx.clearRect(0,0,w,h);ctx.fillStyle=css('--ink-2');ctx.font='14px '+css('--body');ctx.textAlign='center';ctx.fillText(msg,w/2,h/2)}
+function mk(id,cfg){const el=$(id);if(!el)return;if(charts[id])charts[id].destroy();
+ Chart.defaults.color=css('--ink-2');Chart.defaults.font.family=css('--body');Chart.defaults.borderColor=css('--line');
+ cfg.options=Object.assign({responsive:true,maintainAspectRatio:false,animation:{duration:350}},cfg.options||{});
+ charts[id]=new Chart(el.getContext('2d'),cfg)}
+const gridOpt=()=>({color:css('--line')});
+function renderCharts(tab){
+ if(typeof Chart==='undefined')return;
+ const C=CFG(),ev=S.pods.map(p=>({p,e:evalPod(p,C)})),SC=STATUS_COL();
+ if(tab==='overview'){
+  const sc=ev.filter(x=>x.e.status!=='N/A');
+  if(!sc.length)emptyChart('chStatus','No data yet');
+  else mk('chStatus',{type:'doughnut',data:{labels:['Green','Yellow','Red'],datasets:[{data:['GREEN','YELLOW','RED'].map(s=>sc.filter(x=>x.e.status===s).length),backgroundColor:[SC.GREEN,SC.YELLOW,SC.RED],borderColor:css('--surface'),borderWidth:3}]},options:{cutout:'66%',plugins:{legend:{position:'bottom'}}}});
+  const d=ev.filter(x=>x.e.delivery!==null);setH('wDelivery',d.length);
+  if(!d.length)emptyChart('chDelivery','No planned and delivered values yet');
+  else mk('chDelivery',{type:'bar',data:{labels:d.map(x=>x.p.pod),datasets:[{label:'Delivered vs planned (%)',data:d.map(x=>Math.round(x.e.delivery*100)),backgroundColor:d.map(x=>{const v=x.e.delivery*100;return v>=C.metrics.delivery.green?SC.GREEN:v>=C.metrics.delivery.yellow?SC.YELLOW:SC.RED}),borderRadius:6}]},options:{indexAxis:'y',plugins:{legend:{display:false}},scales:{x:{min:0,suggestedMax:110,grid:gridOpt()},y:{grid:{display:false}}}}});
+ }
+ if(tab==='teams'){
+  const sp=ev.filter(x=>has(x.p.lead_time_days)&&has(x.p.cfr));
+  if(!sp.length)emptyChart('chScatter','Needs lead time and change failure values');
+  else{const pal=sitePalette(),sites=[...new Set(sp.map(x=>x.p.site||'(no site)'))];
+   mk('chScatter',{type:'scatter',data:{datasets:sites.map(s=>({label:s,backgroundColor:pal[s],pointRadius:8,pointHoverRadius:10,data:sp.filter(x=>(x.p.site||'(no site)')===s).map(x=>({x:num(x.p.lead_time_days),y:num(x.p.cfr),name:x.p.pod}))}))},options:{plugins:{tooltip:{callbacks:{label:c=>c.raw.name+': '+c.raw.x+' days, '+c.raw.y+'%'}}},scales:{x:{title:{display:true,text:'Lead time (days)'},grid:gridOpt(),beginAtZero:true},y:{title:{display:true,text:'Change failure rate (%)'},grid:gridOpt(),beginAtZero:true}}}})}
+  const sorted=ev.filter(x=>x.e.score!==null).sort((a,b)=>a.e.score-b.e.score);setH('wScore',sorted.length);
+  if(!sorted.length)emptyChart('chScore','No data yet');
+  else mk('chScore',{type:'bar',data:{labels:sorted.map(x=>x.p.pod),datasets:[{label:'Health score',data:sorted.map(x=>x.e.score),backgroundColor:sorted.map(x=>SC[x.e.status]),borderRadius:6}]},options:{indexAxis:'y',plugins:{legend:{display:false}},scales:{x:{min:0,max:100,grid:gridOpt()},y:{grid:{display:false}}}}});
+ }
+ if(tab==='capacity'){
+  const P=C.planning,cs=S.capacity.map(r=>({r,e:evalCap(r,P.weeks,P.debt_reserve_pct)}));
+  if(!cs.length){emptyChart('chCap','Load capacity data to see this');emptyChart('chSplit','No capacity data yet');return}
+  mk('chCap',{type:'bar',data:{labels:cs.map(x=>x.r.pod),datasets:[{label:'Roadmap capacity',data:cs.map(x=>+x.e.roadmap.toFixed(1)),backgroundColor:css('--accent'),borderRadius:5},{label:'Committed',data:cs.map(x=>x.e.committed),backgroundColor:cs.map(x=>x.e.gap<0?SC.RED:css('--c3')),borderRadius:5}]},options:{plugins:{legend:{position:'bottom'}},scales:{x:{grid:{display:false},ticks:{maxRotation:55,minRotation:30}},y:{grid:gridOpt(),title:{display:true,text:'Engineer-weeks'}}}}});
+  const Wk=P.weeks,eff=r=>num(r.headcount)-.5*num(r.new_hires),part=k=>sum(S.capacity,r=>eff(r)*Wk*num(r[k])/100);
+  const ramp=sum(S.capacity,r=>.5*num(r.new_hires)*Wk),avail=sum(cs,x=>x.e.avail),debt=avail*P.debt_reserve_pct/100;
+  mk('chSplit',{type:'doughnut',data:{labels:['Roadmap','Debt and reliability','Leave','On-call','Interviewing','New-hire ramp'],datasets:[{data:[avail-debt,debt,part('leave_pct'),part('oncall_pct'),part('interview_pct'),ramp].map(v=>+v.toFixed(1)),backgroundColor:[css('--accent'),css('--c3'),css('--c2'),css('--bad'),css('--c4'),css('--ink-2')],borderColor:css('--surface'),borderWidth:3}]},options:{cutout:'58%',plugins:{legend:{position:'right'}}}});
+ }
+ if(tab==='people'){
+  const ro=S.pods.filter(p=>num(p.open_roles)>0).sort((a,b)=>num(b.open_roles)-num(a.open_roles));setH('wRoles',ro.length,30);
+  if(!ro.length)emptyChart('chRoles','No open roles recorded');
+  else{const pal=sitePalette();mk('chRoles',{type:'bar',data:{labels:ro.map(p=>p.pod),datasets:[{label:'Open roles',data:ro.map(p=>num(p.open_roles)),backgroundColor:ro.map(p=>pal[p.site||'(no site)']),borderRadius:6}]},options:{plugins:{legend:{display:false},tooltip:{callbacks:{afterLabel:c=>ro[c.dataIndex].site||''}}},scales:{x:{grid:{display:false}},y:{grid:gridOpt(),ticks:{precision:0},beginAtZero:true}}}})}
+  const rk=['low','medium','high'].map(k=>S.pods.filter(p=>String(p.attrition_risk).toLowerCase()===k));
+  if(!rk.some(a=>a.length)&&!anyHas(S.pods,'exits_12m'))emptyChart('chRisk','No attrition data yet');
+  else mk('chRisk',{type:'bar',data:{labels:['Low','Medium','High'],datasets:[{label:W('{Teams}'),data:rk.map(a=>a.length),backgroundColor:[SC.GREEN,SC.YELLOW,SC.RED],borderRadius:6},{label:'Exits in last 12 months',data:rk.map(a=>sumBy(a,'exits_12m')),backgroundColor:css('--ink-2'),borderRadius:6}]},options:{plugins:{legend:{position:'bottom'}},scales:{x:{grid:{display:false}},y:{grid:gridOpt(),ticks:{precision:0},beginAtZero:true}}}});
+  const st=['Open','Interviewing','Offer','Accepted'];
+  if(!S.hiring.length)emptyChart('chStage','No open roles loaded');
+  else mk('chStage',{type:'bar',data:{labels:st,datasets:[{label:'Roles',data:st.map(s=>S.hiring.filter(h=>String(h.stage).toLowerCase()===s.toLowerCase()).length),backgroundColor:[css('--ink-2'),SC.YELLOW,css('--accent'),SC.GREEN],borderRadius:6}]},options:{indexAxis:'y',plugins:{legend:{display:false}},scales:{x:{grid:gridOpt(),ticks:{precision:0},beginAtZero:true},y:{grid:{display:false}}}}});
+ }
+}
+
+/* ---------- render ---------- */
+let TAB='overview';
+function tile(lab,val,note,cls){return '<div class="card tile '+(cls||'')+'"><div class="lab">'+lab+'</div><div class="val">'+val+'</div><div class="note">'+(note||'')+'</div></div>'}
+function rollup(key,title){
+ if(!anyHas(S.pods,key))return '';
+ const groups={};S.pods.forEach(p=>{const k=p[key]||'(none)';(groups[k]=groups[k]||[]).push(p)});
+ let h='<table><thead><tr><th>'+title+'</th><th>'+cap1(CFG().terms.teams)+'</th><th>People</th><th>Delivery</th><th>Health</th><th>Open roles</th></tr></thead><tbody>';
+ Object.keys(groups).sort().forEach(k=>{const g=groups[k],pl=sumBy(g,'planned'),de=sumBy(g,'delivered'),sc=g.map(p=>evalPod(p,CFG()).score).filter(x=>x!==null),avg=sc.length?Math.round(sc.reduce((a,b)=>a+b,0)/sc.length):null;
+  const st=avg===null?'':avg>=85?'GREEN':avg>=65?'YELLOW':'RED';
+  h+='<tr><td><b>'+esc(k)+'</b></td><td>'+g.length+'</td><td>'+sumBy(g,'headcount')+'</td><td>'+(pl?Math.round(de/pl*100)+'%':'-')+'</td><td>'+(avg===null?'-':'<span class="pill '+st+'">'+avg+'</span>')+'</td><td>'+sumBy(g,'open_roles')+'</td></tr>'});
+ return h+'</tbody></table>';
+}
+function renderOverview(){
+ const C=CFG(),P=C.planning,empty=!S.pods.length;
+ $('welcome').style.display=empty?'grid':'none';
+ const ev=S.pods.map(p=>({p,e:evalPod(p,C)})),n=k=>ev.filter(x=>x.e.status===k).length;
+ const T=[];
+ T.push(tile(cap1(C.terms.teams),S.pods.length,sumBy(S.pods,'headcount')+' people'));
+ if(ev.some(x=>x.e.status!=='N/A'))T.push(tile('Red',n('RED'),n('YELLOW')+' yellow, '+n('GREEN')+' green',n('RED')?'bad':'good'));
+ const pl=sumBy(S.pods,'planned'),de=sumBy(S.pods,'delivered');
+ if(pl)T.push(tile('Delivery vs plan',Math.round(de/pl*100)+'%',de+' of '+pl+' points',de/pl*100>=C.metrics.delivery.green?'good':de/pl*100>=C.metrics.delivery.yellow?'warn':'bad'));
+ if(anyHas(S.pods,'cfr')){const rows=S.pods.filter(p=>has(p.cfr));const cf=sum(rows,p=>num(p.cfr))/rows.length;T.push(tile('Avg change failure',cf.toFixed(1)+'%','Target '+C.metrics.cfr.green+'% or less',cf<=C.metrics.cfr.green?'good':cf<=C.metrics.cfr.yellow?'warn':'bad'))}
+ if(S.capacity.length){const over=S.capacity.filter(r=>evalCap(r,P.weeks,P.debt_reserve_pct).gap<0).length;T.push(tile('Over-committed',over,'of '+S.capacity.length+' with capacity data',over?'warn':'good'))}
+ if(anyHas(S.pods,'open_roles')){const hi=S.pods.filter(p=>String(p.attrition_risk).toLowerCase()==='high').length;T.push(tile('Open roles',sumBy(S.pods,'open_roles'),hi+' at high attrition risk',hi?'warn':''))}
+ $('tiles').innerHTML=T.join('');
+ const bad=ev.filter(x=>x.e.status==='RED'||x.e.status==='YELLOW').sort((a,b)=>a.e.score-b.e.score);
+ $('attn').innerHTML=bad.length?bad.map(x=>'<div class="attn-item '+x.e.status+'"><span class="pill '+x.e.status+'">'+x.e.status+'</span><div><b>'+esc(x.p.pod)+(x.p.site||x.p.business_line?' <span>('+esc([x.p.site,x.p.business_line].filter(Boolean).join(', '))+')</span>':'')+'</b><span>'+esc(x.e.flags.join(', '))+'</span></div></div>').join(''):'<p class="help">'+(empty?'Nothing to show yet.':'Every '+C.terms.team+' is green.')+'</p>';
+ const r=rollup('site','Site')+(anyHas(S.pods,'site')&&anyHas(S.pods,'business_line')?'<div style="height:14px"></div>':'')+rollup('business_line','Business line');
+ $('rollup').innerHTML=r||'<p class="help">Add a site or business_line column to see roll-ups.</p>';
+}
+function renderTables(){
+ const C=CFG();
+ $('teamTable').innerHTML=editTable('pods',EXTRA.pods);
+ $('capTable').innerHTML=editTable('capacity',EXTRA.capacity)+'<p class="help" style="margin:10px 0 0">Status: RED means more than 10% over capacity, YELLOW means over, SLACK means more than 25% spare.</p>';
+ $('hireTable').innerHTML=editTable('hiring',[]);
+ $('weeks').value=C.planning.weeks;$('debt').value=C.planning.debt_reserve_pct;
+ const on=METRIC_KEYS.filter(k=>C.metrics[k]&&C.metrics[k].on!==false&&k!=='risk');
+ $('thLegend').innerHTML='<span><b>Green when:</b></span>'+on.map(k=>{const m=C.metrics[k];return '<span>'+esc(m.label)+' '+(m.higher_is_better?'≥ ':'≤ ')+m.green+'</span>'}).join('')+(C.metrics.risk.on!==false?'<span>Attrition risk low</span>':'')+'<span>RED with '+C.status.red_if_reds+' red checks'+(METRIC_KEYS.some(k=>C.metrics[k].critical&&C.metrics[k].on!==false)?' or a red critical check':'')+'; YELLOW with one red or '+C.status.yellow_if_yellows+' yellow.</span>';
+ computed();
+}
+function renderPeople(){
+ const C=CFG(),open=S.hiring.length,avg=open?Math.round(sum(S.hiring,h=>num(h.days_open))/open):0;
+ const long=S.hiring.filter(h=>num(h.days_open)>=60).length,exits=sumBy(S.pods,'exits_12m'),hc=sumBy(S.pods,'headcount');
+ const sites=[...new Set(S.hiring.map(h=>h.site).filter(Boolean))];
+ const T=[tile('Open requisitions',open,sites.length?sites.map(s=>s+' '+S.hiring.filter(h=>h.site===s).length).join(', '):'')];
+ if(open)T.push(tile('Avg days open',avg,long+' open 60 days or more',avg>=60?'warn':'good'));
+ if(anyHas(S.pods,'exits_12m'))T.push(tile('Exits, last 12 months',exits,hc?(exits/hc*100).toFixed(1)+'% of current headcount':'',hc&&exits/hc>.12?'warn':'good'));
+ if(anyHas(S.pods,'attrition_risk'))T.push(tile('High-risk '+C.terms.teams,S.pods.filter(p=>String(p.attrition_risk).toLowerCase()==='high').length,'Check retention plans'));
+ $('peopleTiles').innerHTML=T.join('');
+}
+function siteList(){return [...new Set([...S.pods.map(p=>p.site),...S.hiring.map(h=>h.site),...Object.keys(CFG().sites)].filter(Boolean))]}
+function renderOverlap(){
+ const C=CFG(),sites=siteList(),wd=C.workday;
+ if(!sites.length){$('siteBox').innerHTML='<p class="help">No sites yet. Add a site column to your data.</p>';return}
+ let h='<table><thead><tr><th>Site</th><th>UTC offset</th><th>Teams</th></tr></thead><tbody>'+sites.map(s=>'<tr><td><b>'+esc(s)+'</b></td><td><input class="n" type="number" step="0.5" data-site="'+esc(s)+'" value="'+(C.sites[s]&&C.sites[s].utc_offset!=null?C.sites[s].utc_offset:'')+'" aria-label="UTC offset for '+esc(s)+'"></td><td>'+S.pods.filter(p=>p.site===s).length+'</td></tr>').join('')+'</tbody></table>';
+ const set=sites.filter(s=>C.sites[s]&&C.sites[s].utc_offset!=null&&C.sites[s].utc_offset!=='');
+ if(set.length>1){h+='<p class="sub" style="margin:14px 0 6px">Shared working hours per day</p><table><thead><tr><th></th>'+set.map(s=>'<th>'+esc(s)+'</th>').join('')+'</tr></thead><tbody>'+set.map(a=>'<tr><td><b>'+esc(a)+'</b></td>'+set.map(b=>{if(a===b)return '<td>-</td>';const o=overlapHours(num(C.sites[a].utc_offset),num(C.sites[b].utc_offset),wd);return '<td><span class="pill '+(o>=3?'g':o>=1?'y':'r')+'">'+o.toFixed(1)+'h</span></td>'}).join('')+'</tr>').join('')+'</tbody></table><p class="help" style="margin:8px 0 0">Under 3 hours means decisions need an async routine and a protected shared window.</p>'}
+ else h+='<p class="help" style="margin-top:10px">Enter offsets for two or more sites to see the overlap table.</p>';
+ $('siteBox').innerHTML=h;
+}
+function renderMetrics(){
+ const M=CFG().metrics;
+ $('metricBox').innerHTML='<table><thead><tr><th>On</th><th>Metric</th><th>Unit</th><th>Weight</th><th>Critical</th><th>Green</th><th>Yellow</th></tr></thead><tbody>'+METRIC_KEYS.map(k=>{const m=M[k];const cut=k!=='risk';
+  return '<tr><td><input type="checkbox" data-m="'+k+'" data-f="on"'+(m.on!==false?' checked':'')+' aria-label="Use '+esc(m.label)+'"></td><td><b>'+esc(m.label)+'</b></td><td class="help">'+esc(m.unit||'')+'</td><td><input class="n" type="number" min="0" step="0.5" data-m="'+k+'" data-f="weight" value="'+m.weight+'" aria-label="Weight for '+esc(m.label)+'"></td><td><input type="checkbox" data-m="'+k+'" data-f="critical"'+(m.critical?' checked':'')+' aria-label="Critical: '+esc(m.label)+'"></td>'+(cut?'<td><input class="n" type="number" step="any" data-m="'+k+'" data-f="green" value="'+m.green+'" aria-label="Green target for '+esc(m.label)+'"></td><td><input class="n" type="number" step="any" data-m="'+k+'" data-f="yellow" value="'+m.yellow+'" aria-label="Yellow limit for '+esc(m.label)+'"></td>':'<td class="help" colspan="2">low = green, medium = yellow, high = red</td>')+'</tr>'}).join('')+'</tbody></table><p class="help" style="margin:10px 0 0">'+(M.delivery.higher_is_better?'For delivery, higher is better (green at or above the green value).':'')+' For the others, lower is better (green at or below the green value, yellow at or below the yellow value, otherwise red).</p>';
+}
+function renderSettings(){
+ const C=CFG();
+ $('sTitle').value=C.title||'';$('sTeam').value=C.terms.team;$('sTeams').value=C.terms.teams;$('sRoleSel').value=C.role;
+ $('sWeeks').value=C.planning.weeks;$('sDebt').value=C.planning.debt_reserve_pct;$('sRed').value=C.status.red_if_reds;$('sYel').value=C.status.yellow_if_yellows;
+ $('wdS').value=C.workday.start;$('wdE').value=C.workday.end;
+ renderMetrics();renderOverlap();
+}
+function buildUpdate(){
+ const C=CFG(),P=C.planning,tm=C.terms.team,tms=C.terms.teams;
+ const ev=S.pods.map(p=>({p,e:evalPod(p,C)})).filter(x=>x.e.status!=='N/A'),n=k=>ev.filter(x=>x.e.status===k).length;
+ const pl=sumBy(S.pods,'planned'),de=sumBy(S.pods,'delivered');
+ const good=ev.filter(x=>(x.e.status==='GREEN'&&x.e.delivery>=.95)||x.e.dora==='Elite').map(x=>x.p.pod);
+ const reds=ev.filter(x=>x.e.status==='RED'),yel=ev.filter(x=>x.e.status==='YELLOW');
+ const caps=S.capacity.map(r=>({r,e:evalCap(r,P.weeks,P.debt_reserve_pct)})).filter(x=>x.e.gap<0).sort((a,b)=>a.e.gap-b.e.gap);
+ const hi=S.pods.filter(p=>String(p.attrition_risk).toLowerCase()==='high').map(p=>p.pod);
+ const sites={};ev.forEach(x=>{if(x.p.site)(sites[x.p.site]=sites[x.p.site]||[]).push(x.e.score)});
+ const t=[];
+ t.push('Engineering update, week of '+new Date().toLocaleDateString(undefined,{month:'long',day:'numeric',year:'numeric'}));
+ t.push('');t.push('Summary');
+ t.push('- '+S.pods.length+' '+(S.pods.length===1?tm:tms)+': '+n('GREEN')+' green, '+n('YELLOW')+' yellow, '+n('RED')+' red.');
+ if(pl)t.push('- Delivery is at '+Math.round(de/pl*100)+'% of plan ('+de+' of '+pl+' points).');
+ if(anyHas(S.pods,'open_roles')||anyHas(S.pods,'attrition_risk'))t.push('- Open roles: '+sumBy(S.pods,'open_roles')+'. At high attrition risk: '+(hi.length?hi.join(', '):'none')+'.');
+ t.push('');t.push('Wins');
+ t.push(good.length?'- Strong this period: '+good.join(', ')+'.':'- [Add wins here.]');
+ t.push('');t.push('Risks');
+ if(!reds.length&&!yel.length)t.push('- No '+tms+' are red or yellow.');
+ reds.forEach(x=>t.push('- RED, '+x.p.pod+(x.p.site?' ('+x.p.site+')':'')+': '+x.e.flags.join(', ')+'. Plan: [add recovery plan and date].'));
+ yel.forEach(x=>t.push('- YELLOW, '+x.p.pod+(x.p.site?' ('+x.p.site+')':'')+': '+x.e.flags.slice(0,3).join(', ')+'.'));
+ if(caps.length){t.push('');t.push('Capacity');caps.forEach(x=>t.push('- '+x.r.pod+' is over-committed by '+Math.abs(x.e.gap).toFixed(1)+' engineer-weeks ('+Math.round(-x.e.gap/x.e.roadmap*100)+'% of roadmap capacity). Options: cut scope, move work, or add support.'))}
+ if(Object.keys(sites).length>1){t.push('');t.push('Sites');Object.keys(sites).sort().forEach(k=>t.push('- '+k+': average health score '+Math.round(sites[k].reduce((a,b)=>a+b,0)/sites[k].length)+' across '+sites[k].length+' '+(sites[k].length===1?tm:tms)+'.'))}
+ t.push('');t.push('Decisions and asks');t.push('- [Add the decisions you need, with owner and date.]');
+ return t.join('\n');
+}
+function renderUpdate(force){if(force||!S.update){S.update=buildUpdate();save()}$('updText').value=S.update}
+function subtitle(){const sites=new Set(S.pods.map(p=>p.site).filter(Boolean)).size,bl=new Set(S.pods.map(p=>p.business_line).filter(Boolean)).size;
+ $('subtitle').textContent=S.pods.length?S.pods.length+' '+(S.pods.length===1?CFG().terms.team:CFG().terms.teams)+(sites?' across '+sites+(sites===1?' site':' sites'):'')+(bl?(sites?' and ':' across ')+bl+(bl===1?' business line':' business lines'):''):'Nothing loaded yet'}
+function renderAll(skipSettings){applyTerms();renderOverview();renderPeople();renderTables();renderUpdate(false);if(!skipSettings)renderSettings();subtitle();$('banner').classList.toggle('show',S.source==='sample');renderCharts(TAB)}
+function showTab(t){TAB=t;document.querySelectorAll('.tab').forEach(x=>x.classList.toggle('on',x.id==='tab-'+t));document.querySelectorAll('.tab-btn').forEach(b=>b.setAttribute('aria-selected',b.dataset.tab===t));try{history.replaceState(null,'','#'+t)}catch(e){}requestAnimationFrame(()=>renderCharts(t))}
+function touched(){S.source='user';S.update='';save()}
+
+/* ---------- events ---------- */
+document.querySelectorAll('.tab-btn').forEach(b=>b.addEventListener('click',()=>showTab(b.dataset.tab)));
+function afterEdit(){renderOverview();renderPeople();computed();renderUpdate(true);subtitle();renderCharts(TAB);$('banner').classList.toggle('show',S.source==='sample')}
+document.addEventListener('change',e=>{
+ const t=e.target,C=CFG();
+ if(t.dataset&&t.dataset.ds){S[t.dataset.ds][+t.dataset.i][t.dataset.k]=t.value;touched();afterEdit();if(t.dataset.k==='site')renderOverlap();return}
+ if(t.dataset&&t.dataset.m){const m=C.metrics[t.dataset.m],f=t.dataset.f;m[f]=(f==='on'||f==='critical')?t.checked:num(t.value);touched();renderTables();afterEdit();return}
+ if(t.dataset&&t.dataset.site!==undefined){const s=t.dataset.site;if(t.value==='')delete C.sites[s];else C.sites[s]={utc_offset:num(t.value)};save();renderOverlap();return}
+ const id=t.id;
+ if(id==='weeks'||id==='debt'||id==='sWeeks'||id==='sDebt'){const w=id==='weeks'||id==='sWeeks'?t.value:$('weeks').value,d=id==='debt'||id==='sDebt'?t.value:$('debt').value;C.planning.weeks=Math.max(1,num(w)||13);C.planning.debt_reserve_pct=Math.min(60,Math.max(0,num(d)));S.update='';save();$('weeks').value=$('sWeeks').value=C.planning.weeks;$('debt').value=$('sDebt').value=C.planning.debt_reserve_pct;renderTables();afterEdit();return}
+ if(id==='sTitle'){C.title=t.value.trim();save();renderAll(true);return}
+ if(id==='sTeam'||id==='sTeams'){const v=t.value.trim()||(id==='sTeam'?'team':'teams');C.terms[id==='sTeam'?'team':'teams']=v;if(id==='sTeam'&&!$('sTeams').value.trim())C.terms.teams=v+'s';save();$('sTeams').value=C.terms.teams;S.update='';renderAll(true);return}
+ if(id==='sRoleSel'){C.role=t.value;save();return}
+ if(id==='sRed'||id==='sYel'){C.status[id==='sRed'?'red_if_reds':'yellow_if_yellows']=Math.max(1,num(t.value)||2);S.update='';save();renderTables();afterEdit();return}
+ if(id==='wdS'||id==='wdE'){C.workday[id==='wdS'?'start':'end']=num(t.value);save();renderOverlap();return}
+});
+document.addEventListener('click',e=>{
+ const d=e.target.closest('[data-del]');if(d){const [ds,i]=d.dataset.del.split(':');S[ds].splice(+i,1);touched();renderAll(true);return}
+ const a=e.target.closest('[data-act]');if(a){if(a.dataset.act==='sample'){loadSample();save();renderAll();toast('Sample data loaded')}if(a.dataset.act==='upload')$('fileIn').click();if(a.dataset.act==='addteam')$('addTeam').click();return}
+ const tp=e.target.closest('[data-tpl]');if(tp){copy(COLS[tp.dataset.tpl].join(','),'Header row copied. Paste it into a spreadsheet.')}
+});
+$('addTeam').onclick=()=>{S.pods.push(Object.fromEntries(COLS.pods.map(c=>[c,c==='pod'?'New '+CFG().terms.team:''])));touched();renderAll(true);showTab('teams')};
+$('addCap').onclick=()=>{S.capacity.push(Object.fromEntries(COLS.capacity.map(c=>[c,c==='pod'?'New '+CFG().terms.team:NUMERIC.has(c)?'0':''])));touched();renderAll(true)};
+$('addHire').onclick=()=>{S.hiring.push({pod:'',role:'New role',level:'',site:'',stage:'Open',days_open:'0'});touched();renderAll(true)};
+$('copyTeams').onclick=()=>copy(csvOf('pods'),'CSV copied');
+$('copyCap').onclick=()=>copy(csvOf('capacity'),'Capacity CSV copied');
+$('copyHire').onclick=()=>copy(csvOf('hiring'),'Hiring CSV copied');
+$('copyUpd').onclick=()=>copy($('updText').value,'Update copied');
+$('regen').onclick=()=>{renderUpdate(true);toast('Update regenerated')};
+$('updText').addEventListener('input',e=>{S.update=e.target.value;save()});
+$('btnSample').onclick=()=>{loadSample();save();renderAll();toast('Sample data loaded')};
+$('btnClear').onclick=()=>{S.pods=[];S.capacity=[];S.hiring=[];S.source='empty';S.update='';save();renderAll()};
+$('btnUpload').onclick=()=>$('fileIn').click();
+$('fileIn').addEventListener('change',e=>{ingest([...e.target.files]);e.target.value=''});
+const drop=$('drop');
+['dragenter','dragover'].forEach(v=>drop.addEventListener(v,e=>{e.preventDefault();drop.classList.add('over')}));
+['dragleave','drop'].forEach(v=>drop.addEventListener(v,e=>{e.preventDefault();drop.classList.remove('over')}));
+drop.addEventListener('drop',e=>ingest([...e.dataTransfer.files]));
+$('cfgCopy').onclick=()=>copy(JSON.stringify(CFG(),null,2),'Settings copied');
+$('cfgLoad').onclick=()=>$('cfgFile').click();
+$('cfgFile').addEventListener('change',async e=>{const f=e.target.files[0];e.target.value='';if(!f)return;try{S.config=deepMerge(DEFAULT_CONFIG,JSON.parse(await f.text()));S.update='';save();renderAll();toast('Settings loaded')}catch(err){toast('That file is not valid settings JSON.')}});
+$('cfgReset').onclick=()=>{S.config=clone(DEFAULT_CONFIG);S.update='';save();renderAll();toast('Settings reset')};
+
+/* ---------- ingest and column mapper ---------- */
+let mapState=null;
+function openMapper(name,rows,kindGuess){return new Promise(res=>{
+ const head=rows[0];mapState={res,head,kind:kindGuess||'pods',name};
+ $('mapFile').textContent=name+' ('+(rows.length-1)+' rows)';$('mapKind').value=mapState.kind;buildMapRows();$('mapper').classList.add('show');$('mapKind').focus()})}
+function buildMapRows(){
+ const {head}=mapState,kind=$('mapKind').value;mapState.kind=kind;const auto=autoMap(kind,head);
+ $('mapRows').innerHTML=COLS[kind].map(c=>{const idx=auto.indexOf(c);return '<div class="maprow"><label for="mp-'+c+'">'+esc(c==='pod'?cap1(CFG().terms.team)+' name (required)':c.replace(/_/g,' '))+'</label><select id="mp-'+c+'" data-mp="'+c+'"><option value="">(not in my file)</option>'+head.map((h,i)=>'<option value="'+i+'"'+(i===idx?' selected':'')+'>'+esc(h)+'</option>').join('')+'</select></div>'}).join('');
+}
+$('mapKind').addEventListener('change',buildMapRows);
+$('mapOk').onclick=()=>{const kind=mapState.kind,map=mapState.head.map(()=>null);let ok=false;
+ document.querySelectorAll('[data-mp]').forEach(s=>{if(s.value!==''){map[+s.value]=s.dataset.mp;if(s.dataset.mp==='pod')ok=true}});
+ if(!ok){toast('Choose which column holds the '+CFG().terms.team+' name.');return}
+ $('mapper').classList.remove('show');mapState.res({kind,map});mapState=null};
+$('mapCancel').onclick=()=>{$('mapper').classList.remove('show');mapState.res(null);mapState=null};
+async function ingest(files){
+ if(!files.length)return;const got=[],miss=[];
+ if(S.source==='sample'||S.source==='empty'){S.pods=[];S.capacity=[];S.hiring=[]}
+ for(const f of files){
+  const rows=parseCSV(await f.text());if(rows.length<2){miss.push(f.name);continue}
+  const sig=rows[0].map(norm).join('|');let d=S.maps[sig]||detect(rows[0]);
+  if(!d||$('chkMap').checked){const r=await openMapper(f.name,rows,d&&d.kind);if(!r){miss.push(f.name);continue}d=r;S.maps[sig]=r}
+  S[d.kind]=toRows(d.kind,rows.slice(1),d.map);got.push(d.kind==='pods'?CFG().terms.teams:d.kind==='capacity'?'capacity':'hiring');got[got.length-1]+=' ('+S[d.kind].length+')';
+ }
+ touched();renderAll();
+ toast(got.length?'Loaded '+got.join(', ')+(miss.length?'. Skipped '+miss.join(', '):''):'No files were loaded.');
+}
+
+/* ---------- theme and start ---------- */
+document.querySelectorAll('[data-theme-set]').forEach(b=>b.addEventListener('click',()=>{setTheme(b.dataset.themeSet);try{localStorage.setItem('pcc.theme',b.dataset.themeSet)}catch(e){}}));
+function setTheme(t){const r=document.documentElement;if(t==='auto')r.removeAttribute('data-theme');else r.setAttribute('data-theme',t);document.querySelectorAll('[data-theme-set]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.themeSet===t));requestAnimationFrame(()=>{computed();renderCharts(TAB)})}
+window.matchMedia&&window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change',()=>{requestAnimationFrame(()=>{computed();renderCharts(TAB)})});
+document.addEventListener('keydown',e=>{if(e.key==='Escape'&&$('mapper').classList.contains('show'))$('mapCancel').click()});
+(function init(){
+ const saved=restore();if(saved)S=Object.assign(S,saved);else{loadSample();save()}
+ let th='auto';try{th=localStorage.getItem('pcc.theme')||'auto'}catch(e){}
+ const h=(location.hash||'').slice(1);if(['overview','teams','capacity','people','update','settings'].includes(h))TAB=h;
+ renderAll();showTab(TAB);setTheme(th);
+ if(typeof Chart==='undefined')window.addEventListener('load',()=>renderCharts(TAB));
+})();
+</script>
+</body>
+</html>

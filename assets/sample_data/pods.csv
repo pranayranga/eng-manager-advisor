@@ -1,0 +1,10 @@
+pod,business_line,site,lead,headcount,open_roles,planned,delivered,deploys_per_week,lead_time_days,cfr,mttr_hours,pages_per_week,attrition_risk,blockers,exits_12m
+Checkout,Commerce,NA-East,Lead A,8,1,52,49,9,1.5,6,1.5,4,low,1,0
+Catalog,Commerce,NA-East,Lead B,7,0,40,36,5,2.5,9,3,3,low,0,1
+Search & Discovery,Commerce,London,Lead C,6,2,38,26,2,6,14,10,7,medium,3,1
+Pricing,Commerce,NA-West,Lead D,6,1,34,31,4,3,8,2,2,low,1,0
+Loyalty,Commerce,NA-East,Lead E,5,0,28,27,3,2,5,1,1,low,0,0
+Identity,Platform Services,NA-West,Lead F,7,1,36,24,1,9,22,30,14,high,4,2
+Data Platform,Platform Services,NA-East,Lead G,9,2,45,38,3,4,12,6,6,medium,2,1
+Developer Experience,Platform Services,London,Lead H,6,1,30,28,6,1,4,2,2,low,1,0
+Payments Rails,Platform Services,NA-West,Lead I,8,0,48,42,3,5,11,5,9,medium,2,1

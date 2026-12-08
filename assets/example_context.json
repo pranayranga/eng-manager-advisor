@@ -1,0 +1,12 @@
+{
+  "_note": "Example for a Sr Engineering Manager with 9 pods, 2 of them in London. Copy to config.json and edit.",
+  "title": "Pod Command Center",
+  "terms": { "team": "pod", "teams": "pods" },
+  "role": "manager-of-managers",
+  "planning": { "weeks": 13, "debt_reserve_pct": 20 },
+  "sites": {
+    "London": { "utc_offset": 0 },
+    "NA-East": { "utc_offset": -5 },
+    "NA-West": { "utc_offset": -8 }
+  }
+}
